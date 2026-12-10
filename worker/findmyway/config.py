@@ -59,6 +59,8 @@ class Config:
     ali_app_key: str = os.environ.get("ALIEXPRESS_APP_KEY", "")
     ali_app_secret: str = os.environ.get("ALIEXPRESS_APP_SECRET", "")
     ali_tracking_id: str = os.environ.get("ALIEXPRESS_TRACKING_ID", "")
+    # 공식 이미지 검색(affiliate.image.search)은 권한이 열린 뒤에만 켠다. 꺼져 있으면 키워드 검색만 쓴다.
+    ali_image_search: bool = os.environ.get("ALIEXPRESS_IMAGE_SEARCH", "off").lower() in ("1", "true", "on", "yes")
 
     phash_cache_hamming: int = int(_f("PHASH_CACHE_HAMMING", 2))
     cache_ttl_hours: float = _f("CACHE_TTL_HOURS", 24)

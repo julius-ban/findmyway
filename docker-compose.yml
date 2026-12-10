@@ -30,6 +30,7 @@ services:
       ALIEXPRESS_APP_KEY: ${ALIEXPRESS_APP_KEY:-}
       ALIEXPRESS_APP_SECRET: ${ALIEXPRESS_APP_SECRET:-}
       ALIEXPRESS_TRACKING_ID: ${ALIEXPRESS_TRACKING_ID:-}
+      ALIEXPRESS_IMAGE_SEARCH: ${ALIEXPRESS_IMAGE_SEARCH:-off}
     volumes: [uploads:/uploads]
     depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
   web:

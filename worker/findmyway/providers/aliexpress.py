@@ -1,7 +1,8 @@
 """AliExpress 제휴(Affiliate) API 후보 소스.
 
-- 이미지가 있으면 공식 이미지 검색(aliexpress.affiliate.image.search, 무료)을 먼저 쓰고,
-  실패하거나 결과가 없으면 키워드 검색(aliexpress.affiliate.product.query)으로 넘어간다.
+- 기본은 키워드 검색(aliexpress.affiliate.product.query).
+- ALIEXPRESS_IMAGE_SEARCH=on 이면 공식 이미지 검색(aliexpress.affiliate.image.search)을 먼저 쓰고,
+  실패하거나 결과가 없으면 키워드 검색으로 넘어간다. (Advanced API 승인 후에도 이 구 API는 별도 권한이 필요하다.)
 
 ⚠ 출시 전 검증 필요 (설계서 "후보 수집 소스" 표의 '확인할 것'):
   아래 요청 파라미터·응답 필드는 공개 문서 기준이며 실제 앱 키로 확인하지 못했다.
@@ -110,7 +111,7 @@ class AliExpressProvider(Provider):
         )
 
     def search(self, query: Query, image: Image.Image | None, limit: int) -> list[CandidateData]:
-        if image is not None:
+        if image is not None and self.cfg.ali_image_search:
             try:
                 found = self.search_by_image(image, limit)
                 if found:

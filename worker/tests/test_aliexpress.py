@@ -40,7 +40,7 @@ def test_encode_image_downsizes():
 
 
 def test_image_search_falls_back_to_keywords(monkeypatch):
-    p = ali.AliExpressProvider(Config(ali_app_key="k", ali_app_secret="s"))
+    p = ali.AliExpressProvider(Config(ali_app_key="k", ali_app_secret="s", ali_image_search=True))
     calls = []
     monkeypatch.setattr(p, "search_by_image", lambda img, n: (_ for _ in ()).throw(ProviderError("boom")))
     monkeypatch.setattr(p, "search_by_keyword", lambda q, n: calls.append("kw") or ["ok"])
@@ -49,3 +49,11 @@ def test_image_search_falls_back_to_keywords(monkeypatch):
     # 이미지가 없으면 바로 키워드 검색
     monkeypatch.setattr(p, "search_by_image", lambda *a: pytest.fail("이미지 없는데 호출됨"))
     assert p.search(q, None, 5) == ["ok"]
+
+
+def test_image_search_is_off_by_default(monkeypatch):
+    p = ali.AliExpressProvider(Config(ali_app_key="k", ali_app_secret="s"))
+    monkeypatch.setattr(p, "search_by_image", lambda *a: pytest.fail("권한 없는데 이미지 검색 호출됨"))
+    monkeypatch.setattr(p, "search_by_keyword", lambda q, n: ["kw"])
+    q = Query(title_ko="수납박스", keywords_ko=["수납박스"])
+    assert p.search(q, Image.new("RGB", (10, 10)), 5) == ["kw"]
