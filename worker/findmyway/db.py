@@ -30,12 +30,12 @@ def migrate(cfg: Config) -> None:
 
 def get_job(c: psycopg.Connection, job_id: str) -> dict | None:
     row = c.execute(
-        "SELECT id::text, input_type, input_ref, input_hint, status, created_at FROM search_job WHERE id=%s::uuid",
+        "SELECT id::text, input_type, input_ref, input_hint, input_price, status, created_at FROM search_job WHERE id=%s::uuid",
         (job_id,),
     ).fetchone()
     if not row:
         return None
-    return dict(zip(("id", "input_type", "input_ref", "input_hint", "status", "created_at"), row))
+    return dict(zip(("id", "input_type", "input_ref", "input_hint", "input_price", "status", "created_at"), row))
 
 
 def set_running(c: psycopg.Connection, job_id: str) -> bool:

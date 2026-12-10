@@ -157,6 +157,12 @@ class Scored:
     spec_ok: float
 
 
+# 원본 이미지가 없을 때(링크를 못 읽어 상품명·가격만 있는 경우)는 이미지 근거 없이 판정한다.
+# 이미지 항목을 빼고 나머지 가중치로 다시 환산하되, 같은 사진을 확인하지 못했으니 보수적으로
+# 깎고(NOIMG_SCALE), 최고 등급(high)은 주지 않는다.
+NOIMG_SCALE = 0.8
+
+
 def tier_of(score: float, cfg: Config) -> str:
     if score >= cfg.tier_high:
         return TIER_HIGH
@@ -175,5 +181,12 @@ def score_candidate(
     pen = price_penalty(src_price_krw, cand_goods_krw)
     if category == "furniture" and mismatch:  # 가구는 치수 불일치를 강한 감점으로 둔다
         pen = 1.0
+    if src_vec is None:
+        base = (cfg.w_text * s_txt + cfg.w_spec * spec) / (cfg.w_text + cfg.w_spec)
+        s = NOIMG_SCALE * base - cfg.w_penalty * pen
+        tier = tier_of(s, cfg)
+        if tier == TIER_HIGH:
+            tier = TIER_MEDIUM
+        return Scored(index, s, tier, 0.0, s_txt, spec)
     s = cfg.w_img * s_img + cfg.w_text * s_txt + cfg.w_spec * spec - cfg.w_penalty * pen
     return Scored(index, s, tier_of(s, cfg), s_img, s_txt, spec)

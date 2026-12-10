@@ -5,6 +5,8 @@ import { ShareTarget } from "@/components/ShareTarget";
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const pick = (k: string) => (Array.isArray(sp[k]) ? sp[k]![0] : sp[k]) ?? "";
-  const shared = [pick("url"), pick("text"), pick("title")].filter(Boolean).join(" ");
+  // 안드로이드는 title 과 text 에 같은 문구를 중복해 담기도 한다 — 중복·부분 포함은 걷어내야 상품명이 두 번 나오지 않는다.
+  const parts = [pick("text"), pick("title"), pick("url")].filter(Boolean);
+  const shared = parts.filter((p, i) => !parts.some((q, j) => j !== i && (q.includes(p) && (q.length > p.length || j < i)))).join(" ");
   return <ShareTarget shared={shared} />;
 }

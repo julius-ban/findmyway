@@ -68,6 +68,10 @@ export interface JobOut {
   error?: string;
   error_code?: string;
   latency_ms?: number;
+  /** 공유 문구·직접 입력에서 얻은 상품명. 실패 화면이 미리 채워 둔다. */
+  hint?: string;
+  /** 링크 작업이면 정규화된 상품 주소 */
+  url?: string;
 }
 
 export interface JobResponse {
@@ -125,5 +129,23 @@ export function sendFeedback(matchId: number, isSame: boolean) {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ is_same: isSame }),
+  });
+}
+
+/** 링크를 자동으로 못 읽었을 때: 상품명·가격만 보충해 다시 검색한다. */
+export function submitManual(url: string, title: string, priceKrw: number) {
+  return apiFetch<{ job_id: string; status: string }>("/v1/search", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ url, title, price_krw: priceKrw }),
+  });
+}
+
+/** 스크린샷에서 글자를 못 읽었을 때: 이미 올린 이미지를 재사용하고 상품명·가격만 보충한다. */
+export function retryImage(fromJob: string, title: string, priceKrw: number) {
+  return apiFetch<{ job_id: string; status: string }>("/v1/search", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ from_job: fromJob, title, price_krw: priceKrw }),
   });
 }

@@ -89,10 +89,17 @@ check "status=done" "$([ "$(echo "$C" | jq_ "d['job']['status']")" = done ]; ech
 check "platform=screenshot" "$([ "$(echo "$C" | jq_ "d['card']['source']['platform']")" = screenshot ]; echo $?)"
 check "tier=high" "$([ "$(echo "$C" | jq_ "d['card']['best']['tier']")" = high ]; echo $?)"
 
-echo "4) 스크린샷인데 가격을 못 읽는 경우"
+echo "4) 스크린샷인데 가격을 못 읽는 경우 → 다시 올리지 않고 가격만 보충"
 R=$(curl -s -X POST "$API/v1/search" -F "image=@$WORK/shot.png" -F "hint=접이식 수납박스")
-C=$(poll "$(echo "$R" | jq_ "d['job_id']")")
+FAILED_JOB=$(echo "$R" | jq_ "d['job_id']")
+C=$(poll "$FAILED_JOB")
 check "failed + price_unreadable" "$([ "$(echo "$C" | jq_ "d['job']['status']+'/'+d['job']['error_code']")" = failed/price_unreadable ]; echo $?)"
+check "실패 응답에 상품명 힌트 포함(폼 미리 채우기)" "$([ "$(echo "$C" | jq_ "d['job']['hint']")" = "접이식 수납박스" ]; echo $?)"
+R=$(curl -s -X POST "$API/v1/search" -H 'content-type: application/json' -d "{\"from_job\":\"$FAILED_JOB\",\"title\":\"접이식 수납박스\",\"price_krw\":32900}")
+C=$(poll "$(echo "$R" | jq_ "d['job_id']")")
+check "from_job 재사용 → done, 가격 32,900원" "$([ "$(echo "$C" | jq_ "d['job']['status']+'/'+str(d['card']['source']['price_krw'])")" = done/32900 ]; echo $?)"
+check "from_job: 링크 작업은 404" "$([ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/v1/search" -H 'content-type: application/json' -d '{"from_job":"00000000-0000-4000-8000-000000000000","title":"수납박스","price_krw":1000}')" = 404 ]; echo $?)"
+check "from_job: 가격 범위 밖 → 400" "$([ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/v1/search" -H 'content-type: application/json' -d "{\"from_job\":\"$FAILED_JOB\",\"title\":\"수납박스\",\"price_krw\":5}")" = 400 ]; echo $?)"
 
 echo "5) 입력 검증"
 check "지원 안 하는 쇼핑몰 → 422" "$([ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/v1/search" -H 'content-type: application/json' -d '{"url":"https://www.11st.co.kr/products/1"}')" = 422 ]; echo $?)"
@@ -105,8 +112,18 @@ C=$(poll "$(curl -s -X POST "$API/v1/search" -H 'content-type: application/json'
 check "브랜드 상품 → done + brand_excluded, 후보 없음" "$([ "$(echo "$C" | jq_ "d['job']['status']+'/'+d['job'].get('error_code','')+'/'+str(d['card']['best'])+'/'+d['card']['verdict']")" = done/brand_excluded/None/no_match ]; echo $?)"
 C=$(poll "$(curl -s -X POST "$API/v1/search" -H 'content-type: application/json' -d '{"url":"https://www.coupang.com/vp/products/1003"}' | jq_ "d['job_id']")")
 check "영양제 → failed + category_unsupported" "$([ "$(echo "$C" | jq_ "d['job']['status']+'/'+d['job']['error_code']")" = failed/category_unsupported ]; echo $?)"
-C=$(poll "$(curl -s -X POST "$API/v1/search" -H 'content-type: application/json' -d '{"url":"https://www.coupang.com/vp/products/9999"}' | jq_ "d['job_id']")")
-check "페이지 열기 실패 → input_parse_failed (스크린샷 안내)" "$([ "$(echo "$C" | jq_ "d['job']['error_code']")" = input_parse_failed ]; echo $?)"
+R=$(curl -s -X POST "$API/v1/search" -H 'content-type: application/json' -d '{"text":"[쿠팡] 접이식 수납박스 대형 30L https://www.coupang.com/vp/products/9999?src=1"}')
+C=$(poll "$(echo "$R" | jq_ "d['job_id']")")
+check "페이지 열기 실패 → price_needed" "$([ "$(echo "$C" | jq_ "d['job']['status']+'/'+d['job']['error_code']")" = failed/price_needed ]; echo $?)"
+check "공유 문구의 상품명이 미리 채워짐(꼬리표·URL 제거)" "$([ "$(echo "$C" | jq_ "d['job']['hint']")" = "접이식 수납박스 대형 30L" ]; echo $?)"
+check "정규화된 URL 제공" "$([ "$(echo "$C" | jq_ "d['job']['url']")" = "https://www.coupang.com/vp/products/9999" ]; echo $?)"
+BAD=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/v1/search" -H 'content-type: application/json' -d '{"url":"https://www.coupang.com/vp/products/9999","title":"접이식 수납박스","price_krw":5}')
+check "보충 입력 검증(가격 5원) → 400" "$([ "$BAD" = 400 ]; echo $?)"
+R=$(curl -s -X POST "$API/v1/search" -H 'content-type: application/json' -d '{"url":"https://www.coupang.com/vp/products/9999","title":"접이식 수납박스 대형 30L","price_krw":32900}')
+C=$(poll "$(echo "$R" | jq_ "d['job_id']")")
+check "가격만 보충 → done (페이지 재요청 없이)" "$([ "$(echo "$C" | jq_ "d['job']['status']")" = done ]; echo $?)"
+check "이미지 없는 입력은 high 등급을 주지 않음(medium)" "$([ "$(echo "$C" | jq_ "d['card']['best']['tier']")" = medium ]; echo $?)"
+check "여전히 총비용 비교 제공" "$([ "$(echo "$C" | jq_ "d['card']['verdict']")" = direct_cheaper ]; echo $?)"
 
 echo "7) 피드백·제휴 리다이렉트·공유"
 check "feedback 200" "$([ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/v1/matches/$BEST/feedback" -H 'content-type: application/json' -d '{"is_same":true}')" = 200 ]; echo $?)"

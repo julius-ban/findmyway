@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlparse
@@ -221,14 +222,33 @@ def from_link(url: str, cfg: Config) -> SourceInfo:
     )
 
 
+def from_manual(url: str, title: str, price_krw: int) -> SourceInfo:
+    """링크를 못 읽어 사용자가 상품명·가격만 보충한 경우. 같은 페이지를 다시 요청하지 않는다."""
+    host = (urlparse(url).hostname or "").lower()
+    if host == "link.coupang.com" or host.endswith("coupang.com"):
+        platform = "coupang"
+    elif host == "naver.me" or host.endswith("naver.com"):
+        platform = "naver"
+    else:
+        raise InputError("unsupported_url", "지원하지 않는 쇼핑몰 주소입니다 (MVP는 쿠팡·네이버만 지원)")
+    title = clean_title(title)
+    return SourceInfo(
+        platform=platform, url=url, title=title, price_krw=price_krw, shipping_krw=0,
+        image_url=None, image=None, category=cat.classify(title),
+    )
+
+
 # ---------------------------------------------------------------- 스크린샷
 
 _price_re = re.compile(r"(\d{1,3}(?:,\d{3})+|\d{3,})\s*원")
+# OCR 은 "원"을 "2!" 같은 글자로 잘못 읽는 일이 잦다. 쉼표 숫자는 "원"이 없어도 가격 후보로 본다
+# (단, "리뷰 1,234개"·"87%" 같은 수량·비율 뒤에 붙은 것은 제외).
+_price_loose_re = re.compile(r"(?<![\d,])(\d{1,3}(?:,\d{3})+)(?!\s*(?:개|건|명|점|%|회))")
 
 
 def parse_price(text: str) -> int | None:
-    """텍스트에서 '32,900원' 형태의 가격을 찾는다. 여러 개면 가장 큰 값 대신 첫 값(보통 판매가)."""
-    m = _price_re.search(text)
+    """텍스트에서 '32,900원' 형태의 가격을 찾는다. '원'이 붙은 값을 우선하고, 없으면 쉼표 숫자로 추정한다."""
+    m = _price_re.search(text) or _price_loose_re.search(text)
     return _digits(m.group(1)) if m else None
 
 
@@ -268,10 +288,14 @@ def _ocr(img: Image.Image, cfg: Config) -> str:
         import pytesseract  # type: ignore
     except ImportError:
         return ""
-    try:
-        return pytesseract.image_to_string(img, lang="kor+eng")
-    except Exception:
-        return ""
+    # 기본 페이지 분할(psm 3)은 큰 상품 사진 때문에 글자 영역이 조각난다. 문단 단위(4·6)로 두 번 읽어 합친다.
+    parts = []
+    for psm in (4, 6):
+        try:
+            parts.append(pytesseract.image_to_string(img, lang="kor+eng", config=f"--psm {psm}"))
+        except Exception:
+            continue
+    return unicodedata.normalize("NFKC", "\n".join(parts))  # 전각 "３０Ｌ" → "30L"
 
 
 def from_screenshot(path: str, hint: str | None, cfg: Config) -> SourceInfo:
@@ -292,12 +316,12 @@ def from_screenshot(path: str, hint: str | None, cfg: Config) -> SourceInfo:
     if not title:
         raise InputError(
             "text_unreadable",
-            "화면에서 상품명을 읽지 못했어요. 상품명과 가격을 함께 적어 주세요 (예: 접이식 수납박스 32,900원).",
+            "화면에서 상품명을 읽지 못했어요.",
         )
     if not price:
         raise InputError(
             "price_unreadable",
-            "화면에서 가격을 읽지 못했어요. 상품명과 가격을 함께 적어 주세요 (예: 접이식 수납박스 32,900원).",
+            "화면에서 가격을 읽지 못했어요.",
         )
     return SourceInfo(
         platform="screenshot", url=None, title=clean_title(title), price_krw=price, shipping_krw=0,

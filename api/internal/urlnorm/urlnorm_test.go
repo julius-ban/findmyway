@@ -39,3 +39,18 @@ func TestNormalize(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractTitle(t *testing.T) {
+	cases := map[string]string{
+		"[쿠팡] 접이식 수납박스 대형 30L https://link.coupang.com/a/abc": "접이식 수납박스 대형 30L",
+		"https://link.coupang.com/a/abc":                      "",
+		"[쿠팡] https://link.coupang.com/a/abc":                 "",
+		"  원목 책상 120cm\nhttps://naver.me/AbCd  ":              "원목 책상 120cm",
+		"ab https://naver.me/x":                               "",
+	}
+	for in, want := range cases {
+		if got := ExtractTitle(in); got != want {
+			t.Errorf("%q → %q, want %q", in, got, want)
+		}
+	}
+}

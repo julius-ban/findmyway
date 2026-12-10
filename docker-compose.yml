@@ -25,7 +25,7 @@ services:
       DATABASE_URL: postgresql://findmyway:findmyway@postgres:5432/findmyway
       REDIS_URL: redis://redis:6379/0
       PROVIDERS: ${PROVIDERS:-mock}
-      OCR_PROVIDER: ${OCR_PROVIDER:-none}
+      OCR_PROVIDER: ${OCR_PROVIDER:-tesseract}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ALIEXPRESS_APP_KEY: ${ALIEXPRESS_APP_KEY:-}
       ALIEXPRESS_APP_SECRET: ${ALIEXPRESS_APP_SECRET:-}

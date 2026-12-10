@@ -59,8 +59,13 @@ func main() {
 	}
 
 	// 환율 API 가 막혔을 때 쓰는 기본값. 화면에는 "환율 확인 불가"로 표시된다 (Stale).
+	// FX_URL 을 빈 값으로 명시하면 조회를 끄고 항상 기본값(Stale)을 쓴다 (테스트·오프라인용).
+	fxURL, ok := os.LookupEnv("FX_URL")
+	if !ok {
+		fxURL = "https://open.er-api.com/v6/latest/USD"
+	}
 	rates := fx.New(
-		env("FX_URL", "https://open.er-api.com/v6/latest/USD"),
+		fxURL,
 		cost.Rates{USDKRW: envFloat("FX_FALLBACK_USDKRW", 1400), CNYKRW: envFloat("FX_FALLBACK_CNYKRW", 195)},
 	)
 

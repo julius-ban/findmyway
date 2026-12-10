@@ -55,6 +55,7 @@ type Job struct {
 	InputType      string
 	InputRef       string
 	InputHint      *string
+	InputPrice     *int
 	Status         string
 	ResultSourceID *int64
 	Error          *string
@@ -64,18 +65,18 @@ type Job struct {
 
 func (s *Store) CreateJob(ctx context.Context, j Job) error {
 	_, err := s.Pool.Exec(ctx, `
-		INSERT INTO search_job (id, input_type, input_ref, input_hint, status, result_source_id, latency_ms)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-		j.ID, j.InputType, j.InputRef, j.InputHint, j.Status, j.ResultSourceID, j.LatencyMS)
+		INSERT INTO search_job (id, input_type, input_ref, input_hint, input_price, status, result_source_id, latency_ms)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		j.ID, j.InputType, j.InputRef, j.InputHint, j.InputPrice, j.Status, j.ResultSourceID, j.LatencyMS)
 	return err
 }
 
 func (s *Store) GetJob(ctx context.Context, id string) (Job, error) {
 	var j Job
 	err := s.Pool.QueryRow(ctx, `
-		SELECT id::text, input_type, input_ref, input_hint, status, result_source_id, error, error_code, latency_ms
+		SELECT id::text, input_type, input_ref, input_hint, input_price, status, result_source_id, error, error_code, latency_ms
 		FROM search_job WHERE id = $1::uuid`, id).
-		Scan(&j.ID, &j.InputType, &j.InputRef, &j.InputHint, &j.Status, &j.ResultSourceID, &j.Error, &j.ErrorCode, &j.LatencyMS)
+		Scan(&j.ID, &j.InputType, &j.InputRef, &j.InputHint, &j.InputPrice, &j.Status, &j.ResultSourceID, &j.Error, &j.ErrorCode, &j.LatencyMS)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return j, ErrNotFound
 	}

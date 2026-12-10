@@ -1,4 +1,3 @@
-# 선택 사항: 이미지 임베딩(CLIP)·OCR. EMBEDDER=clip / OCR_PROVIDER=tesseract 로 켠다.
+# 선택 사항: 이미지 임베딩(CLIP). EMBEDDER=clip 으로 켠다. (OCR 용 pytesseract 는 requirements.txt 에 있다)
 -r requirements.txt
 sentence-transformers>=3.0
-pytesseract>=0.3.10

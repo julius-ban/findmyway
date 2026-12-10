@@ -65,7 +65,7 @@ export function SearchForm() {
             autoCorrect="off"
             spellCheck={false}
           />
-          <p className="hint">앱의 공유하기로 받은 문구를 통째로 붙여넣어도 돼요. 링크가 안 열리면 스크린샷으로 시도해 주세요.</p>
+          <p className="hint">앱의 공유하기로 받은 문구를 통째로 붙여넣어도 돼요. 링크를 읽지 못하면 가격만 물어볼게요.</p>
         </div>
       ) : (
         <div className="stack">
@@ -96,7 +96,7 @@ export function SearchForm() {
               onChange={(e) => setHint(e.target.value)}
               maxLength={200}
             />
-            <p className="hint">화면에서 글자를 읽지 못할 때를 대비해 적어 주시면 정확도가 올라가요.</p>
+            <p className="hint">적지 않아도 돼요. 화면에서 글자를 읽지 못하면 가격만 따로 물어볼게요.</p>
           </div>
         </div>
       )}

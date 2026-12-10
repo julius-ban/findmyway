@@ -2,3 +2,4 @@ redis>=5.0
 psycopg[binary]>=3.2
 pillow>=10.0
 requests>=2.31
+pytesseract>=0.3.10

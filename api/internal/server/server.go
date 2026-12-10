@@ -82,6 +82,24 @@ func (s *Server) Handler() http.Handler {
 type searchReq struct {
 	URL  string `json:"url"`
 	Text string `json:"text"` // 공유 시트가 넘긴 텍스트(URL 포함)
+
+	// 자동으로 못 읽었을 때 사용자가 상품명·가격만 보충해 다시 보내는 경로.
+	Title    string `json:"title"`
+	PriceKRW int    `json:"price_krw"`
+	FromJob  string `json:"from_job"` // 스크린샷 작업을 다시 올리지 않고 재사용
+}
+
+const (
+	minPriceKRW = 100
+	maxPriceKRW = 10_000_000
+)
+
+func validManual(title string, price int) (string, bool) {
+	title = strings.TrimSpace(title)
+	if r := []rune(title); len(r) > 120 {
+		title = string(r[:120])
+	}
+	return title, len([]rune(title)) >= 2 && price >= minPriceKRW && price <= maxPriceKRW
 }
 
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
@@ -113,6 +131,11 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "bad_request", "요청 형식이 올바르지 않습니다.")
 			return
 		}
+		// 스크린샷 작업 재사용: 이미지는 이미 올라가 있으니 상품명·가격만 받아 새 작업을 만든다.
+		if req.FromJob != "" {
+			s.retryImageJob(w, r, req)
+			return
+		}
 		raw := req.URL
 		if raw == "" {
 			raw = req.Text
@@ -124,8 +147,28 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 		job.InputType, job.InputRef = "link", n.URL
 
+		// 상품명: 직접 적은 값 > 공유 문구에서 뽑은 값. 페이지를 못 읽어도 다시 쓰지 않게 미리 받아 둔다.
+		title := strings.TrimSpace(req.Title)
+		if title == "" {
+			title = urlnorm.ExtractTitle(req.Text)
+		}
+		manual := req.PriceKRW > 0
+		if manual {
+			t, ok := validManual(title, req.PriceKRW)
+			if !ok {
+				writeErr(w, http.StatusBadRequest, "bad_manual_input", "상품명과 가격(100원~1,000만원)을 확인해 주세요.")
+				return
+			}
+			title = t
+			job.InputPrice = &req.PriceKRW
+		}
+		if title != "" {
+			job.InputHint = &title
+		}
+
 		// 캐시: 같은 국내 상품을 24시간 안에 매칭한 적이 있으면 큐를 거치지 않고 바로 끝낸다.
-		if !n.Short {
+		// (사용자가 가격을 직접 적었다면 그 값을 존중하려고 캐시를 쓰지 않는다.)
+		if !n.Short && !manual {
 			if id, ok, err := s.db.FindFreshSourceID(r.Context(), n.URL); err != nil {
 				s.serverError(w, err)
 				return
@@ -225,6 +268,12 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 
 func jobOut(j store.Job) map[string]any {
 	m := map[string]any{"id": j.ID, "status": j.Status, "input_type": j.InputType}
+	if j.InputHint != nil {
+		m["hint"] = *j.InputHint // 실패 화면이 상품명을 미리 채우는 데 쓴다
+	}
+	if j.InputType == "link" {
+		m["url"] = j.InputRef
+	}
 	if j.Error != nil {
 		m["error"] = *j.Error
 	}
@@ -472,4 +521,37 @@ func (l *limiter) allow(key string) bool {
 		}
 	}
 	return true
+}
+
+// retryImageJob 은 가격을 못 읽어 실패한 스크린샷 작업을 같은 이미지로 다시 만든다.
+func (s *Server) retryImageJob(w http.ResponseWriter, r *http.Request, req searchReq) {
+	if _, err := parseUUID(req.FromJob); err != nil {
+		writeErr(w, http.StatusNotFound, "not_found", "없는 검색입니다.")
+		return
+	}
+	title, ok := validManual(req.Title, req.PriceKRW)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "bad_manual_input", "상품명과 가격(100원~1,000만원)을 확인해 주세요.")
+		return
+	}
+	old, err := s.db.GetJob(r.Context(), req.FromJob)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && old.InputType != "image") {
+		writeErr(w, http.StatusNotFound, "not_found", "없는 검색입니다.")
+		return
+	} else if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	hint := fmt.Sprintf("%s %d원", title, req.PriceKRW) // 워커의 스크린샷 경로가 힌트에서 상품명·가격을 읽는다
+	job := store.Job{ID: newUUID(), InputType: "image", InputRef: old.InputRef, InputHint: &hint, Status: "queued"}
+	if err := s.db.CreateJob(r.Context(), job); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	if err := s.rdb.LPush(r.Context(), JobQueueKey, job.ID).Err(); err != nil {
+		s.log.Error("queue push failed", "err", err)
+		writeErr(w, http.StatusServiceUnavailable, "queue_unavailable", "지금은 검색을 시작할 수 없어요. 잠시 후 다시 시도해 주세요.")
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"job_id": job.ID, "status": "queued"})
 }

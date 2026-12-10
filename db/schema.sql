@@ -88,3 +88,6 @@ CREATE TABLE IF NOT EXISTS click_log (
     user_hash   TEXT        NOT NULL,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- 링크를 못 읽었을 때 사용자가 직접 적은 가격 (상품명은 input_hint)
+ALTER TABLE search_job ADD COLUMN IF NOT EXISTS input_price INTEGER;

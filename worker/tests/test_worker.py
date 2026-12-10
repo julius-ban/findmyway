@@ -192,3 +192,34 @@ def test_mock_provider_end_to_end_ranking():
     by_idx = {s.index: s for s in scored}
     assert by_idx[3].tier != rerank.TIER_HIGH and by_idx[4].tier != rerank.TIER_HIGH
     assert by_idx[0].score - by_idx[3].score > 0.3
+
+
+def test_no_source_image_never_reaches_high_tier():
+    """링크를 못 읽어 이미지가 없으면 제목·규격 근거만으로 판정하고 high 는 주지 않는다."""
+    emb = rerank.PHashEmbedder()
+    kw = dict(category="home", src_price_krw=32900, src_vec=None, cand_goods_krw=11000, cand_vec=None, embedder=emb, index=0)
+    same = rerank.score_candidate(CFG, src_title="접이식 수납박스 대형 30L", cand_title="접이식 수납박스 대형 30L", **kw)
+    other = rerank.score_candidate(CFG, src_title="접이식 수납박스 대형 30L", cand_title="스테인리스 텀블러 500ml", **kw)
+    assert same.tier == rerank.TIER_MEDIUM and same.sim_img == 0.0
+    assert other.tier == rerank.TIER_LOOKALIKE
+    # 가격 타당성 감점은 이미지가 없어도 적용된다
+    pricey = rerank.score_candidate(CFG, src_title="접이식 수납박스 대형 30L", cand_title="접이식 수납박스 대형 30L",
+                                    **{**kw, "cand_goods_krw": 90000})
+    assert pricey.score < same.score - 0.25
+
+
+def test_from_manual_keeps_url_and_skips_fetch():
+    s = normalize.from_manual("https://link.coupang.com/a/abc", "[무료배송] 접이식 수납박스 대형 30L", 32900)
+    assert (s.platform, s.title, s.price_krw, s.image, s.category) == ("coupang", "접이식 수납박스 대형 30L", 32900, None, "home")
+    assert normalize.from_manual("https://naver.me/x", "원목 책상 120cm", 99000).platform == "naver"
+    with pytest.raises(normalize.InputError):
+        normalize.from_manual("https://example.com/x", "수납박스", 1000)
+
+
+def test_parse_price_tolerates_ocr_noise_but_not_counts():
+    assert normalize.parse_price("32,900 2I") == 32900          # "원"을 못 읽어도 쉼표 숫자는 가격
+    assert normalize.parse_price("32,9002!") == 32900           # "원"이 숫자로 붙어 읽힌 경우
+    assert normalize.parse_price("1,234,567원") == 1234567
+    assert normalize.parse_price("리뷰 1,234개 · 평점 4.8") is None   # 수량은 가격이 아니다
+    assert normalize.parse_price("할인 87% 15,900원") == 15900
+    assert normalize.parse_price("29,900원 → 19,900원") == 29900     # '원' 붙은 첫 값(판매가 표기 순서)

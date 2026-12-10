@@ -47,7 +47,19 @@ class Pipeline:
 
         # 1. 입력 정규화
         if job["input_type"] == "link":
-            src = normalize.from_link(job["input_ref"], cfg)
+            if job.get("input_price") and job.get("input_hint"):
+                # 사용자가 상품명·가격을 보충한 재요청: 막힌 페이지를 다시 두드리지 않는다.
+                src = normalize.from_manual(job["input_ref"], job["input_hint"], job["input_price"])
+            else:
+                try:
+                    src = normalize.from_link(job["input_ref"], cfg)
+                except normalize.InputError as e:
+                    if e.code != "input_parse_failed":
+                        raise
+                    # 페이지를 못 읽어도 막다른 길이 아니다: 웹이 상품명을 채워 두고 가격만 묻는다.
+                    raise normalize.InputError(
+                        "price_needed", "상품 정보를 자동으로 읽지 못했어요. 가격만 알려 주시면 바로 찾아드릴게요."
+                    )
         else:
             src = normalize.from_screenshot(job["input_ref"], job["input_hint"], cfg)
 

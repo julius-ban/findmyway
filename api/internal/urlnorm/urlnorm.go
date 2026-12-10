@@ -77,3 +77,23 @@ func Normalize(raw string) (Result, error) {
 	}
 	return Result{}, ErrUnsupported
 }
+
+var (
+	bracketTag = regexp.MustCompile(`\[[^\]]{0,20}\]`)
+	spaces     = regexp.MustCompile(`\s+`)
+)
+
+// ExtractTitle 은 공유 문구에서 URL 과 "[쿠팡]" 같은 꼬리표를 걷어낸 상품명을 돌려준다.
+// 페이지를 읽지 못해도 사용자가 상품명을 다시 쓰지 않게 하려는 것이다. 쓸 만한 글자가 없으면 "".
+func ExtractTitle(text string) string {
+	t := urlRe.ReplaceAllString(text, " ")
+	t = bracketTag.ReplaceAllString(t, " ")
+	t = strings.TrimSpace(spaces.ReplaceAllString(t, " "))
+	if len([]rune(t)) < 4 {
+		return ""
+	}
+	if r := []rune(t); len(r) > 120 {
+		t = string(r[:120])
+	}
+	return t
+}
